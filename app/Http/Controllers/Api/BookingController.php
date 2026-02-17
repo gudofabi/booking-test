@@ -2,35 +2,32 @@
 
 namespace App\Http\Controllers\Api;
 
-use App\Enums\UserRole;
+use App\Actions\Api\Booking\CancelBookingAction;
+use App\Actions\Api\Booking\ListBookingsAction;
+use App\Actions\Api\Booking\StoreBookingAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Booking\StoreBookingRequest;
 use App\Http\Resources\BookingResource;
 use App\Models\Booking;
 use App\Models\Ticket;
-use App\Services\BookingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class BookingController extends Controller
 {
-    public function __construct(private readonly BookingService $bookingService)
-    {
-    }
-
     public function store(StoreBookingRequest $request, int $id): JsonResponse
     {
         $ticket = Ticket::query()->findOrFail($id);
         $this->authorize('create', Booking::class);
 
-        $booking = $this->bookingService->createBooking(
+        $booking = StoreBookingAction::handle(
             $request->user(),
             $ticket,
             (int) $request->validated('quantity')
         );
 
         return $this->successResponse(
-            new BookingResource($booking->load('ticket', 'payment')),
+            new BookingResource($booking->load('ticket', 'payments', 'latestPayment')),
             'Booking created successfully.',
             201
         );
@@ -38,13 +35,7 @@ class BookingController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = Booking::query()->with(['ticket.event', 'payment'])->latest();
-
-        if ($request->user()->role !== UserRole::ADMIN) {
-            $query->where('user_id', $request->user()->id);
-        }
-
-        $bookings = $query->paginate(15);
+        $bookings = ListBookingsAction::handle($request->user());
 
         return $this->successResponse([
             'items' => BookingResource::collection($bookings->getCollection()),
@@ -62,7 +53,7 @@ class BookingController extends Controller
         $booking = Booking::query()->findOrFail($id);
         $this->authorize('cancel', $booking);
 
-        $booking = $this->bookingService->cancelBooking($booking);
+        $booking = CancelBookingAction::handle($booking);
 
         return $this->successResponse(new BookingResource($booking), 'Booking cancelled successfully.');
     }

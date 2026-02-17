@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('payments', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('booking_id')->unique()->constrained('bookings')->cascadeOnDelete();
+            $table->foreignId('booking_id')->constrained('bookings')->cascadeOnDelete();
             $table->decimal('amount', 10, 2);
             $table->enum('status', ['success', 'failed', 'refunded']);
             $table->timestamps();
@@ -31,4 +31,3 @@ return new class extends Migration
         Schema::dropIfExists('payments');
     }
 };
-

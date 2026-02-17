@@ -43,6 +43,33 @@
   },
   "item": [
     {
+      "name": "Health",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/health-check",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "health-check"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Auth",
       "item": [
         {
@@ -587,4 +614,3 @@
     }
   ]
 }
-

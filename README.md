@@ -54,6 +54,7 @@ php artisan queue:work
 - `admin`: manage all events, tickets, bookings, payments
 - `organizer`: manage only own events/tickets
 - `customer`: create bookings, view/cancel own bookings, pay own bookings
+- Booking cancel is owner-only (`customer` who owns it). Admin can view/pay but not cancel other users' bookings.
 
 ## Auth Flow (Fortify + Sanctum)
 - Register/Login return a Sanctum bearer token.
@@ -62,6 +63,15 @@ php artisan queue:work
 Authorization: Bearer <token>
 Accept: application/json
 ```
+- `Accept: application/json` is still recommended, but `/api/*` routes are configured to always return JSON errors.
+
+## Project Structure (Action Pattern)
+- Controllers are thin and delegate use-cases to single-responsibility Action classes.
+- Actions are grouped by domain in `app/Actions/Api/*`, one class per use case, with static entrypoint `handle(...)`.
+- Example:
+  - `app/Actions/Api/Event/ListEventsAction.php`
+  - `app/Actions/Api/Event/StoreEventAction.php`
+  - `app/Actions/Api/Event/DeleteEventAction.php`
 
 ## API Endpoints
 ### Auth
@@ -91,6 +101,17 @@ Accept: application/json
 - `POST /api/bookings/{id}/payment` (customer own / admin)
 - `GET /api/payments/{id}` (owner/admin)
 
+Payment retries:
+- Each retry creates a new `payments` record for the same booking.
+- Booking remains `pending` on failed payment.
+- Booking becomes `confirmed` on successful payment.
+- Further payment attempts are blocked once booking is `confirmed`.
+
+Deletion constraints:
+- Ticket delete is blocked when bookings already exist for that ticket.
+- Event delete is blocked when any ticket under that event already has bookings.
+- API returns user-friendly `422` messages for these cases.
+
 ## JSON Response Envelope
 Success:
 ```json
@@ -109,6 +130,19 @@ Error:
   "errors": {}
 }
 ```
+
+Authorization errors (`403`) return:
+```json
+{
+  "success": false,
+  "message": "You are not allowed to perform this action.",
+  "errors": []
+}
+```
+
+For booking-related policy denials, response message is more specific, for example:
+- `Only customers can create bookings.`
+- `You can only cancel your own booking.`
 
 ## Seeders
 Database seeding is modular and called by `DatabaseSeeder`:

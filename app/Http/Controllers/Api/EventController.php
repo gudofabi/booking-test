@@ -2,22 +2,21 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Actions\Api\Event\DeleteEventAction;
+use App\Actions\Api\Event\ListEventsAction;
+use App\Actions\Api\Event\ShowEventAction;
+use App\Actions\Api\Event\StoreEventAction;
+use App\Actions\Api\Event\UpdateEventAction;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Event\StoreEventRequest;
 use App\Http\Requests\Event\UpdateEventRequest;
 use App\Http\Resources\EventResource;
 use App\Models\Event;
-use App\Services\EventCacheService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 
 class EventController extends Controller
 {
-    public function __construct(private readonly EventCacheService $eventCacheService)
-    {
-    }
-
     public function index(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -29,20 +28,7 @@ class EventController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $cacheKey = $this->eventCacheService->cacheKey($validated);
-        $events = Cache::remember($cacheKey, 300, function () use ($validated) {
-            $query = Event::query()
-                ->with('tickets')
-                ->searchByTitle($validated['search'] ?? null)
-                ->filterByDate($validated['date_from'] ?? null, $validated['date_to'] ?? null)
-                ->when(
-                    isset($validated['location']),
-                    fn ($builder) => $builder->where('location', 'like', '%'.$validated['location'].'%')
-                )
-                ->orderBy('date');
-
-            return $query->paginate($validated['per_page'] ?? 15);
-        });
+        $events = ListEventsAction::handle($validated);
 
         return $this->successResponse([
             'items' => EventResource::collection($events->getCollection()),
@@ -57,8 +43,7 @@ class EventController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $event = Event::query()->with('tickets')->findOrFail($id);
-        $event->load('tickets');
+        $event = ShowEventAction::handle($id);
 
         return $this->successResponse(new EventResource($event), 'Event fetched successfully.');
     }
@@ -67,12 +52,7 @@ class EventController extends Controller
     {
         $this->authorize('create', Event::class);
 
-        $event = Event::query()->create([
-            ...$request->validated(),
-            'created_by' => $request->user()->id,
-        ]);
-
-        $this->eventCacheService->bumpVersion();
+        $event = StoreEventAction::handle($request->validated(), $request->user()->id);
 
         return $this->successResponse(new EventResource($event), 'Event created successfully.', 201);
     }
@@ -82,9 +62,7 @@ class EventController extends Controller
         $event = Event::query()->findOrFail($id);
         $this->authorize('update', $event);
 
-        $event->update($request->validated());
-        $event->refresh();
-        $this->eventCacheService->bumpVersion();
+        $event = UpdateEventAction::handle($event, $request->validated());
 
         return $this->successResponse(new EventResource($event), 'Event updated successfully.');
     }
@@ -94,8 +72,13 @@ class EventController extends Controller
         $event = Event::query()->findOrFail($id);
         $this->authorize('delete', $event);
 
-        $event->delete();
-        $this->eventCacheService->bumpVersion();
+        if (! DeleteEventAction::handle($event)) {
+            return $this->errorResponse(
+                'Event cannot be deleted because one or more tickets already have bookings.',
+                [],
+                422
+            );
+        }
 
         return $this->successResponse(null, 'Event deleted successfully.');
     }

@@ -21,10 +21,10 @@ class BookingResource extends JsonResource
             'quantity' => $this->quantity,
             'status' => $this->status,
             'ticket' => new TicketResource($this->whenLoaded('ticket')),
-            'payment' => new PaymentResource($this->whenLoaded('payment')),
+            'latest_payment' => new PaymentResource($this->whenLoaded('latestPayment')),
+            'payments' => PaymentResource::collection($this->whenLoaded('payments')),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
     }
 }
-
